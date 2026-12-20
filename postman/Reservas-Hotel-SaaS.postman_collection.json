@@ -1,0 +1,241 @@
+{
+  "info": {
+    "name": "Unidad 3 · API de Reservas de Hotel SaaS (Laravel + PostgreSQL)",
+    "description": "Flujo completo: login JWT → disponibilidad → reservar → pagar → check-in → check-out. Ejecutar en orden. Antes de empezar, ajusta las variables check_in / check_out a fechas futuras (formato AAAA-MM-DD). Usuarios del seeder (password: password): ana@andes.test (admin), rita@andes.test (recepcionista), hugo@andes.test (huésped), pedro@pacifico.test (admin de otro hotel). IDs de tipos de habitación del seeder en el Hotel Andes: 1 Simple, 2 Doble, 3 Familiar, 4 Suite.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000/api" },
+    { "key": "check_in", "value": "2026-12-20" },
+    { "key": "check_out", "value": "2026-12-22" },
+    { "key": "token_huesped", "value": "" },
+    { "key": "token_recepcion", "value": "" },
+    { "key": "token_pacifico", "value": "" },
+    { "key": "reserva_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Autenticación",
+      "item": [
+        {
+          "name": "Login huésped (hugo@andes.test)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('token_huesped', pm.response.json().access_token);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"hugo@andes.test\",\n  \"password\": \"password\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Login recepcionista (rita@andes.test)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.collectionVariables.set('token_recepcion', pm.response.json().access_token);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"rita@andes.test\",\n  \"password\": \"password\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Login admin de otro hotel (pedro@pacifico.test)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.collectionVariables.set('token_pacifico', pm.response.json().access_token);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"pedro@pacifico.test\",\n  \"password\": \"password\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Perfil (me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "url": "{{base_url}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Catálogo y disponibilidad",
+      "item": [
+        {
+          "name": "Tipos de habitación",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "url": "{{base_url}}/tipos-habitacion"
+          }
+        },
+        {
+          "name": "Disponibilidad por fechas",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "url": { "raw": "{{base_url}}/disponibilidad?check_in={{check_in}}&check_out={{check_out}}", "host": ["{{base_url}}"], "path": ["disponibilidad"], "query": [{ "key": "check_in", "value": "{{check_in}}" }, { "key": "check_out", "value": "{{check_out}}" }] }
+          }
+        },
+        {
+          "name": "Habitaciones físicas (recepción)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_recepcion}}" }],
+            "url": "{{base_url}}/habitaciones"
+          }
+        },
+        {
+          "name": "Crear tipo como recepcionista → 403",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_recepcion}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"PEN\",\n  \"name\": \"Penthouse\",\n  \"capacity\": 4,\n  \"nightly_rate\": 300\n}" },
+            "url": "{{base_url}}/tipos-habitacion"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Flujo de la reserva",
+      "item": [
+        {
+          "name": "Reservar 1 Doble + 1 Simple → 201",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('201 Created', () => pm.response.to.have.status(201));",
+            "pm.collectionVariables.set('reserva_id', pm.response.json().data.id);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token_huesped}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"guests\": 3,\n  \"rooms\": [\n    { \"room_type_id\": 2, \"quantity\": 1 },\n    { \"room_type_id\": 1, \"quantity\": 1 }\n  ],\n  \"notes\": \"Llegada tarde\"\n}" },
+            "url": "{{base_url}}/reservas"
+          }
+        },
+        {
+          "name": "Sin disponibilidad (5 suites) → 422",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"guests\": 2,\n  \"rooms\": [ { \"room_type_id\": 4, \"quantity\": 5 } ]\n}" },
+            "url": "{{base_url}}/reservas"
+          }
+        },
+        {
+          "name": "Ver detalle",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "url": "{{base_url}}/reservas/{{reserva_id}}"
+          }
+        },
+        {
+          "name": "Check-in sin pagar → 409",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_recepcion}}" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"en_curso\" }" },
+            "url": "{{base_url}}/reservas/{{reserva_id}}/estado"
+          }
+        },
+        {
+          "name": "Pago rechazado → 402",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "body": { "mode": "raw", "raw": "{ \"card_token\": \"tok_declined\" }" },
+            "url": "{{base_url}}/reservas/{{reserva_id}}/pago"
+          }
+        },
+        {
+          "name": "Pagar → confirmada",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "body": { "mode": "raw", "raw": "{ \"card_token\": \"tok_visa\" }" },
+            "url": "{{base_url}}/reservas/{{reserva_id}}/pago"
+          }
+        },
+        {
+          "name": "Check-in (recepción, el día de llegada) → en_curso",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_recepcion}}" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"en_curso\", \"comment\": \"Llegó 15:10\" }" },
+            "url": "{{base_url}}/reservas/{{reserva_id}}/estado"
+          }
+        },
+        {
+          "name": "Check-out (recepción) → finalizada",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_recepcion}}" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"finalizada\" }" },
+            "url": "{{base_url}}/reservas/{{reserva_id}}/estado"
+          }
+        },
+        {
+          "name": "Cancelar (huésped, antes del check-in)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"cancelada\", \"comment\": \"Cambio de planes\" }" },
+            "url": "{{base_url}}/reservas/{{reserva_id}}/estado"
+          }
+        },
+        {
+          "name": "Listar reservas confirmadas (recepción)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_recepcion}}" }],
+            "url": { "raw": "{{base_url}}/reservas?status=confirmada", "host": ["{{base_url}}"], "path": ["reservas"], "query": [{ "key": "status", "value": "confirmada" }] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Seguridad",
+      "item": [
+        {
+          "name": "Sin token → 401",
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{base_url}}/reservas" }
+        },
+        {
+          "name": "Otro hotel pide la reserva → 404",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_pacifico}}" }],
+            "url": "{{base_url}}/reservas/{{reserva_id}}"
+          }
+        },
+        {
+          "name": "X-Tenant distinto al del token → 403",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_pacifico}}" }, { "key": "X-Tenant", "value": "andes" }],
+            "url": "{{base_url}}/reservas"
+          }
+        },
+        {
+          "name": "Logout (revoca el token)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token_huesped}}" }],
+            "url": "{{base_url}}/auth/logout"
+          }
+        }
+      ]
+    }
+  ]
+}
