@@ -1,0 +1,188 @@
+# ============================================================================
+#  Hotel SaaS — perfil endurecido (producción) con Docker Compose
+#
+#  Internet ──► web (Nginx :8080, publicado en ${APP_PORT}) ──► api (PHP-FPM :9000)
+#                                                               │
+#                       worker (queue:work) · scheduler ────────┤ red "backend"
+#                                                               │ (bridge interna)
+#                                      db (PostgreSQL :5432) ◄──┤
+#                                      redis (Redis :6379)  ◄───┘
+#
+#  - Solo "web" publica un puerto al host. db y redis usan expose (red interna).
+#  - Secretos en .env (fuera de Git) inyectados con env_file.
+#  - Datos en volúmenes nombrados; sin bind mounts de código fuente.
+#
+#  Uso:  cp .env.example .env && docker compose up -d --build
+# ============================================================================
+name: hotel-saas
+
+# Bloque común de la aplicación Laravel (api, worker y scheduler usan la
+# misma imagen; solo cambia el comando).
+x-laravel: &laravel
+  build:
+    context: .
+    dockerfile: docker/php/Dockerfile
+    target: runtime
+  image: hotel-saas/app:1.0
+  env_file:
+    - .env
+  restart: unless-stopped
+  init: true                      # tini como PID 1: reenvía señales y recoge zombies
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  volumes:
+    - app-storage:/var/www/html/storage
+  networks:
+    - backend
+
+services:
+  # ---------------------------------------------------------------- web
+  web:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+      target: web
+    image: hotel-saas/web:1.0
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:8080"          # ÚNICO puerto publicado al host
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/api/health | grep -q '\"status\":\"ok\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - edge
+
+  # ---------------------------------------------------------------- api
+  api:
+    <<: *laravel
+    environment:
+      CONTAINER_ROLE: api
+    command: ["php-fpm", "-F"]
+    expose:
+      - "9000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "healthcheck"]        # GET /api/health vía FastCGI
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s                   # migraciones + seeder en el primer arranque
+    networks:
+      - backend
+      - edge
+
+  # ---------------------------------------------------------------- worker
+  worker:
+    <<: *laravel
+    environment:
+      CONTAINER_ROLE: worker
+    command: ["php", "artisan", "queue:work", "redis", "--queue=default", "--sleep=1", "--tries=3", "--timeout=60", "--max-time=3600"]
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy        # espera migraciones y APP_KEY
+    healthcheck:
+      test: ["CMD", "pgrep", "-f", "queue:work"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ---------------------------------------------------------------- scheduler
+  scheduler:
+    <<: *laravel
+    environment:
+      CONTAINER_ROLE: scheduler
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "pgrep", "-f", "schedule:work"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # ---------------------------------------------------------------- db
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:                          # valores leídos de .env (no hay secretos aquí)
+      POSTGRES_DB: ${DB_DATABASE:?Define DB_DATABASE en .env}
+      POSTGRES_USER: ${DB_USERNAME:?Define DB_USERNAME en .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    expose:
+      - "5432"                            # sin ports: no accesible desde el host
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - backend
+
+  # ---------------------------------------------------------------- redis
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Define REDIS_PASSWORD en .env}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}    # redis-cli del healthcheck se autentica
+    expose:
+      - "6379"                            # sin ports: no accesible desde el host
+    volumes:
+      - redisdata:/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - backend
+
+networks:
+  # Red privada de servicios: internal=true la deja sin salida a Internet y
+  # sin acceso desde el host. Resolución DNS por nombre (db, redis, api).
+  backend:
+    driver: bridge
+    internal: true
+  # Red de borde: solo Nginx y la API (Nginx no ve la base de datos).
+  edge:
+    driver: bridge
+
+volumes:
+  pgdata:        # Tenants, reservas, usuarios (PostgreSQL)
+  redisdata:     # Colas y caché (Redis AOF)
+  app-storage:   # storage/ de Laravel: comprobantes, logs, APP_KEY generada

@@ -1,0 +1,27 @@
+# ============================================================================
+#  SOLO DESARROLLO LOCAL (no es parte del perfil endurecido).
+#  Monta el código fuente con bind mount para ver cambios al instante.
+#
+#  docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+# ============================================================================
+x-dev: &dev
+  volumes:
+    - ./src:/var/www/html                 # bind mount de código (solo dev)
+    - /var/www/html/vendor                # conserva el vendor/ de la imagen
+    - app-storage:/var/www/html/storage
+
+services:
+  api:
+    <<: *dev
+    environment:
+      CONTAINER_ROLE: api
+      APP_ENV: local
+      APP_DEBUG: "true"
+      RUN_OPTIMIZE: "false"
+      OPCACHE_VALIDATE_TIMESTAMPS: "1"
+  worker:
+    <<: *dev
+    environment:
+      CONTAINER_ROLE: worker
+      APP_ENV: local
+      RUN_OPTIMIZE: "false"
