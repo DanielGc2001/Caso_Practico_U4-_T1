@@ -45,8 +45,8 @@ Cada hotel es un *tenant*: comparte la plataforma pero nunca ve los datos de otr
 ## Despliegue en una máquina limpia
 
 ```bash
-git clone https://github.com/DanielGc2001/Caso_Practico.git
-cd Caso_Practico
+git clone https://github.com/DanielGc2001/Caso_Practico_U4-_T1.git
+cd Caso_Practico_U4-_T1
 cp .env.example .env            # Windows PowerShell: Copy-Item .env.example .env
 docker compose up -d --build
 ```
