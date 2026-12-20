@@ -1,0 +1,20 @@
+Suite disponible del 2026-12-28 al 2026-12-30 antes de la prueba:
+{"name":"Suite","available_rooms":1,"total_rooms":1}
+
+10 peticiones simultáneas (un huésped distinto cada una) por la única suite:
+Cliente 1 → HTTP 201
+Cliente 2 → HTTP 422
+Cliente 6 → HTTP 422
+Cliente 5 → HTTP 422
+Cliente 8 → HTTP 422
+Cliente 4 → HTTP 422
+Cliente 3 → HTTP 422
+Cliente 10 → HTTP 422
+Cliente 7 → HTTP 422
+Cliente 9 → HTTP 422
+
+Resumen:
+      1 HTTP 201
+      9 HTTP 422
+Ocupaciones activas de la suite 401 en esas fechas: 1
+Reserva creada: RES-20261208-00010 (c1@andes.test)

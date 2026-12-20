@@ -1,0 +1,116 @@
+PHPUnit 12.5.45 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.3.6
+Configuration: /home/claude/hotel/unidad3-saas-hoteles/src/phpunit.xml
+
+Time: 00:03.605, Memory: 71.00 MB
+
+Authentication (Tests\Feature\Api\Authentication)
+ ✔ Login returns a jwt with hotel and role claims
+ ✔ Login with wrong password is rejected
+ ✔ Protected route without token returns 401
+ ✔ Tampered token is rejected
+ ✔ Expired token is rejected
+ ✔ Logout revokes the token
+ ✔ Me returns the authenticated user
+
+Authentication (Tests\Feature\Auth\Authentication)
+ ✔ Login screen can be rendered
+ ✔ Users can authenticate using the login screen
+ ✔ Users can not authenticate with invalid password
+ ✔ Users can logout
+
+Authorization (Tests\Feature\Api\Authorization)
+ ✔ Only admin can create room types
+ ✔ Staff can list physical rooms but guests cannot
+ ✔ Room type code is unique per hotel only
+ ✔ A room cannot point to a room type of another hotel
+ ✔ A guest only sees their own reservations
+ ✔ A guest cannot check in by themselves
+ ✔ A guest can cancel a confirmed reservation before check in
+ ✔ A guest cannot pay someone elses reservation
+
+Email Verification (Tests\Feature\Auth\EmailVerification)
+ ✔ Email verification screen can be rendered
+ ✔ Email can be verified
+ ✔ Email is not verified with invalid hash
+
+Example (Tests\Feature\Example)
+ ✔ The application returns a successful response
+
+Example (Tests\Unit\Example)
+ ✔ That true is true
+
+Password Confirmation (Tests\Feature\Auth\PasswordConfirmation)
+ ✔ Confirm password screen can be rendered
+ ✔ Password can be confirmed
+ ✔ Password is not confirmed with invalid password
+
+Password Reset (Tests\Feature\Auth\PasswordReset)
+ ✔ Reset password link screen can be rendered
+ ✔ Reset password link can be requested
+ ✔ Reset password screen can be rendered
+ ✔ Password can be reset with valid token
+
+Password Update (Tests\Feature\Auth\PasswordUpdate)
+ ✔ Password can be updated
+ ✔ Correct password must be provided to update password
+
+Profile (Tests\Feature\Profile)
+ ✔ Profile page is displayed
+ ✔ Profile information can be updated
+ ✔ Email verification status is unchanged when the email address is unchanged
+ ✔ User can delete their account
+ ✔ Correct password must be provided to delete account
+
+Registration (Tests\Feature\Auth\Registration)
+ ✔ Registration screen can be rendered
+ ✔ New organizations can register
+
+Reservation Flow (Tests\Feature\Api\ReservationFlow)
+ ✔ Booking computes totals assigns rooms and queues a notification
+ ✔ Availability reflects existing bookings
+ ✔ Overlapping dates are rejected but back to back stays are allowed
+ ✔ Rooms under maintenance are never assigned
+ ✔ Guests cannot exceed room capacity
+ ✔ A failure in any line rolls back the whole reservation
+ ✔ Date validation
+ ✔ Idempotency key prevents duplicate reservations
+ ✔ Full stay pay check in check out
+ ✔ Check in is not allowed before the arrival date
+ ✔ Invalid transition returns 409 and changes nothing
+ ✔ Declined payment returns 402 and reservation stays pending
+ ✔ A reservation cannot be paid twice
+ ✔ Cancelling frees the rooms for those dates
+ ✔ Early check out releases the remaining nights
+ ✔ Unpaid reservations expire and release rooms
+ ✔ Listing can be filtered by status
+
+Reservation Status (Tests\Unit\ReservationStatus)
+ ✔ State machine with data set "pendiente → confirmada"
+ ✔ State machine with data set "pendiente → cancelada"
+ ✔ State machine with data set "pendiente → en_curso"
+ ✔ State machine with data set "confirmada → en_curso"
+ ✔ State machine with data set "confirmada → cancelada"
+ ✔ State machine with data set "confirmada → pendiente"
+ ✔ State machine with data set "en_curso → finalizada"
+ ✔ State machine with data set "en_curso → cancelada"
+ ✔ State machine with data set "finalizada → en_curso"
+ ✔ State machine with data set "cancelada → confirmada"
+ ✔ Final states
+
+Tenant Isolation (Tests\Feature\Api\TenantIsolation)
+ ✔ A hotel cannot read a reservation from another hotel
+ ✔ A hotel cannot cancel a reservation from another hotel
+ ✔ Listings only contain rows of the current hotel
+ ✔ Booking a room type of another hotel fails
+ ✔ X tenant header must match the token
+ ✔ New records get the hotel from the token not from the payload
+
+Web Tenant Isolation (Tests\Feature\WebTenantIsolation)
+ ✔ Route model binding is scoped to the subdomain hotel
+ ✔ Reservations page shows this hotels availability
+ ✔ A reservation can be made from the web
+
+OK (77 tests, 248 assertions)
+{"tool":"phpunit","result":"passed","tests":77,"passed":77,"assertions":248,"duration_ms":3606}

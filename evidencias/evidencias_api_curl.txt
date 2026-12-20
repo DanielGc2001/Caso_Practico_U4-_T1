@@ -1,0 +1,185 @@
+
+### 1. Login (huésped del Hotel Andes)
+$ POST /api/auth/login {email: hugo@andes.test}
+{
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "user": {
+    "id": 3,
+    "name": "Hugo Pérez (Huésped)",
+    "email": "hugo@andes.test",
+    "role": "huesped",
+    "hotel": {
+      "id": 1,
+      "slug": "andes",
+      "name": "Hotel Andes (Quito)"
+    }
+  },
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ..."
+}
+Payload del JWT decodificado:
+{"iss":"http://localhost:8000","sub":"3","tid":1,"role":"huesped","iat":1796773165,"nbf":1796773165,"exp":1796776765,"jti":"cf3c2546-84da-49e8-951d-037f7c1a9ca4"}
+
+### 2. Sin token → 401
+$ GET /api/reservas
+{"message":"Falta el token de acceso (Authorization: Bearer)."}
+HTTP 401
+
+### 3. Disponibilidad del 2026-12-09 al 2026-12-11
+$ GET /api/disponibilidad?check_in=2026-12-09&check_out=2026-12-11
+{"code":"SIM","name":"Simple","capacity":1,"nightly_rate":"45.00","nights":2,"stay_subtotal":"90.00","available_rooms":3,"total_rooms":3}
+{"code":"DOB","name":"Doble","capacity":2,"nightly_rate":"70.00","nights":2,"stay_subtotal":"140.00","available_rooms":3,"total_rooms":3}
+{"code":"FAM","name":"Familiar","capacity":4,"nightly_rate":"110.00","nights":2,"stay_subtotal":"220.00","available_rooms":1,"total_rooms":2}
+{"code":"SUI","name":"Suite","capacity":2,"nightly_rate":"150.00","nights":2,"stay_subtotal":"300.00","available_rooms":1,"total_rooms":1}
+
+### 4. Crear reserva: 1 Doble + 1 Simple, 3 huéspedes, 2 noches → 201
+$ POST /api/reservas (Idempotency-Key: demo-001)
+{
+  "id": 8,
+  "code": "RES-20261208-00008",
+  "status": "pendiente",
+  "check_in": "2026-12-09",
+  "check_out": "2026-12-11",
+  "nights": 2,
+  "guests": 3,
+  "rooms": [
+    {
+      "room_id": 1,
+      "number": "101",
+      "type": "Simple",
+      "nightly_rate": "45.00",
+      "nights": 2,
+      "line_total": "90.00"
+    },
+    {
+      "room_id": 4,
+      "number": "201",
+      "type": "Doble",
+      "nightly_rate": "70.00",
+      "nights": 2,
+      "line_total": "140.00"
+    }
+  ],
+  "subtotal": "230.00",
+  "tax": "34.50",
+  "total": "264.50",
+  "allowed_transitions": [
+    "confirmada",
+    "cancelada"
+  ]
+}
+HTTP 201
+
+### 5. Reintento con el mismo Idempotency-Key → 200, misma reserva
+$ POST /api/reservas (Idempotency-Key: demo-001)
+{"id":8,"code":"RES-20261208-00008", ...}
+HTTP 200
+
+### 6. Más dobles de las que hay libres → 422 y ROLLBACK
+$ POST /api/reservas {Simple x1 + Doble x3}
+{"message":"No hay disponibilidad de \"Doble\" para esas fechas: solicitadas 3, libres 2.","errors":{"rooms":["No hay disponibilidad de \"Doble\" para esas fechas: solicitadas 3, libres 2."]},"room_type_id":2,"available":2}
+HTTP 422
+Reservas creadas por Paola en el último minuto (tras el intento fallido):
+0
+
+### 7. Más huéspedes que la capacidad → 422
+$ POST /api/reservas {Doble x1, guests: 4}
+{"message":"Las habitaciones elegidas admiten 2 huéspedes y la reserva indica 4.","errors":{"guests":["Las habitaciones elegidas admiten 2 huéspedes y la reserva indica 4."]}}
+HTTP 422
+
+### 8. Fecha de llegada en el pasado → 422
+$ POST /api/reservas {check_in: 2026-12-06}
+{"message":"La fecha de llegada no puede estar en el pasado.","errors":{"check_in":["La fecha de llegada no puede estar en el pasado."]}}
+HTTP 422
+
+### 9. Check-in sin pagar (pendiente → en_curso) → 409
+$ PUT /api/reservas/8/estado {status: en_curso}
+{"message":"Transición no permitida: pendiente → en_curso.","current_status":"pendiente","allowed_transitions":["confirmada","cancelada"]}
+HTTP 409
+
+### 10. Pago rechazado → 402
+$ POST /api/reservas/8/pago {card_token: tok_declined}
+{"message":"La entidad emisora rechazó la transacción."}
+HTTP 402
+
+### 11. Pago aprobado → confirmada
+$ POST /api/reservas/8/pago {card_token: tok_visa}
+{"code":"RES-20261208-00008","status":"confirmada","payment_reference":"PAY-HFOI4RARWQIO","confirmed_at":"2026-12-08T18:39:26-05:00"}
+
+### 12. Check-in antes de la fecha de llegada → 422
+$ PUT /api/reservas/8/estado {status: en_curso} (llegada 2026-12-09)
+{"message":"El check-in solo puede hacerse desde el 2026-12-09.","errors":{"status":["El check-in solo puede hacerse desde el 2026-12-09."]}}
+HTTP 422
+
+### 13. El huésped intenta hacer su propio check-in → 403
+$ PUT /api/reservas/8/estado (token de hugo)
+{"message":"No tienes permisos para esta acción."}
+HTTP 403
+
+### 14. Aislamiento: el admin del Hotel Pacífico pide la reserva del Andes → 404
+$ GET /api/reservas/8 (token de pedro@pacifico.test)
+{"message":"Recurso no encontrado."}
+HTTP 404
+
+### 15. Header X-Tenant que no coincide con el token → 403
+$ GET /api/reservas (X-Tenant: andes, token del Pacífico)
+{"message":"El token no tiene acceso al hotel solicitado."}
+HTTP 403
+
+### 16. Recepcionista intenta crear un tipo de habitación → 403
+$ POST /api/tipos-habitacion (token de rita)
+{"message":"No tienes permisos para esta acción.","required_roles":["admin"]}
+HTTP 403
+
+### 17. Token manipulado (rol cambiado a admin) → 401
+$ GET /api/reservas
+{"message":"Firma inválida."}
+HTTP 401
+
+### 18. Estadía completa de una reserva que llega hoy (Familiar, 2026-12-08 → 2026-12-10)
+$ POST reserva → pago → check-in → check-out (salida anticipada)
+{"code":"RES-20261208-00009","status":"pendiente","rooms":["302"]}
+{"code":"RES-20261208-00009","status":"confirmada"}
+{"code":"RES-20261208-00009","status":"en_curso"}
+{
+  "code": "RES-20261208-00009",
+  "status": "finalizada",
+  "checked_in_at": "2026-12-08T18:39:27-05:00",
+  "checked_out_at": "2026-12-08T18:39:27-05:00",
+  "history": [
+    {
+      "from": null,
+      "to": "pendiente",
+      "by": "Paola Ruiz (Huésped)",
+      "comment": "Reserva creada",
+      "at": "2026-12-08T18:39:27-05:00"
+    },
+    {
+      "from": "pendiente",
+      "to": "confirmada",
+      "by": "Paola Ruiz (Huésped)",
+      "comment": "Pago aprobado (PAY-YRYUFSYRJBWJ)",
+      "at": "2026-12-08T18:39:27-05:00"
+    },
+    {
+      "from": "confirmada",
+      "to": "en_curso",
+      "by": "Rita Gómez (Recepción Andes)",
+      "comment": "Check-in 15:05",
+      "at": "2026-12-08T18:39:27-05:00"
+    },
+    {
+      "from": "en_curso",
+      "to": "finalizada",
+      "by": "Rita Gómez (Recepción Andes)",
+      "comment": "Salida anticipada",
+      "at": "2026-12-08T18:39:27-05:00"
+    }
+  ]
+}
+
+### 19. Logout revoca el token
+$ POST /api/auth/logout ; GET /api/auth/me
+{"message":"Sesión cerrada. El token fue revocado."}
+{"message":"Token revocado."}
+HTTP 401
