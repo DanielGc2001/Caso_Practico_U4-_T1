@@ -1,0 +1,7 @@
+.git
+src/vendor
+src/node_modules
+src/storage/logs
+src/storage/framework/cache/data
+*.log
+.playwright-mcp
