@@ -1,0 +1,21 @@
+# Secretos: solo se versiona .env.example
+.env
+.env.*
+!.env.example
+src/.env
+src/.env.*
+!src/.env.example
+
+# Dependencias y artefactos generados
+src/vendor/
+src/node_modules/
+src/public/build/
+src/public/hot
+src/storage/app/private/*
+!src/storage/app/private/.gitignore
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
