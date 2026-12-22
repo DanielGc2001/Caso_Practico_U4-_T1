@@ -1,0 +1,11 @@
+# Los scripts y configuraciones que se ejecutan dentro de Linux deben conservar
+# finales de línea LF aunque el repositorio se clone en Windows
+# (con CRLF el entrypoint falla: "/bin/sh^M: not found").
+*.sh            text eol=lf
+*.conf          text eol=lf
+*.ini           text eol=lf
+*.yaml          text eol=lf
+*.yml           text eol=lf
+Dockerfile      text eol=lf
+.env.example    text eol=lf
+docker/**       text eol=lf
