@@ -1,0 +1,54 @@
+# Contexto de build mínimo: nada de secretos, Git, dependencias locales ni
+# archivos de desarrollo dentro de la imagen.
+
+# Control de versiones y editores
+.git
+.gitignore
+**/.gitattributes
+.windsurfrules
+.syncignore
+**/.idea
+**/.vscode
+**/.DS_Store
+
+# Secretos
+.env
+**/.env
+**/.env.*
+**/auth.json
+
+# Dependencias y compilados locales (se generan dentro del build)
+src/vendor
+src/node_modules
+src/public/build
+src/public/hot
+src/public/storage
+
+# Estado de ejecución local de Laravel
+src/storage/logs/*
+src/storage/app/private/*
+src/storage/app/public/*
+src/storage/framework/cache/*
+src/storage/framework/sessions/*
+src/storage/framework/views/*
+src/storage/framework/testing/*
+src/bootstrap/cache/*.php
+src/database/*.sqlite
+
+# Pruebas y herramientas de desarrollo
+src/tests
+src/phpunit.xml
+src/.phpunit.result.cache
+src/.phpunit.cache
+src/.editorconfig
+
+# Documentación, evidencias y orquestación (no necesarias en la imagen)
+README.md
+src/README.md
+requerimientos.md
+evidencias
+postman
+informe
+*.png
+compose*.yaml
+docker-compose*.yml
