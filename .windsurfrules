@@ -1,0 +1,45 @@
+# Reglas del proyecto — unidad3-saas-demo
+
+## Contexto
+
+- Proyecto académico (Unidad 3): demo SaaS con **Laravel 13 + PostgreSQL + Laravel Breeze**.
+- **Todo se ejecuta dentro de Docker.** No instalar ni usar PHP, Composer o Node en la máquina local.
+- Consulta **`requerimientos.md`** para el checklist de requisitos del proyecto. Es la fuente de verdad del avance: marca `[x]` cada ítem al completarlo y mantenlo actualizado.
+
+## Stack obligatorio
+
+| Componente | Versión / Detalle |
+|---|---|
+| Laravel | 13 |
+| PHP | 8.4 (imagen `php:8.4-cli-alpine`) |
+| Base de datos | PostgreSQL 16 (`postgres:16-alpine`) |
+| Autenticación | Laravel Breeze (stack Blade + Alpine + Vite) |
+| CSS | Tailwind CSS **v4** vía plugin `@tailwindcss/vite` (sintaxis `@import 'tailwindcss'` en `resources/css/app.css`; **no** usar config v3) |
+| Orquestación | Docker Compose: servicios `app`, `vite`, `db` |
+
+## Estructura del repositorio
+
+```
+unidad3-saas-demo/
+├── .windsurfrules          # este archivo
+├── requerimientos.md       # checklist de requisitos (referenciado aquí)
+├── docker-compose.yml
+├── docker/app/Dockerfile
+└── src/                    # código fuente Laravel 13 (se genera con composer create-project)
+```
+
+## Convenciones de trabajo
+
+- El código fuente de Laravel vive exclusivamente en `./src`.
+- Los comandos `php artisan`, `composer` y `npm` se ejecutan **dentro de los contenedores**:
+  - `docker compose exec app php artisan <comando>`
+  - `docker compose exec app composer <comando>`
+- La conexión a la base de datos se configura por variables de entorno en `docker-compose.yml` (`DB_HOST=db`); nunca hardcodear credenciales en el código ni commitear `.env` con secretos.
+- Seguir las convenciones estándar de Laravel (PSR-12, Eloquent, migraciones, naming).
+- Responder en español.
+
+## Flujo esperado
+
+1. Completar el checklist de `requerimientos.md` en orden.
+2. Antes de `docker compose up`, el proyecto debe existir en `./src`.
+3. Verificar al final: registro/login funcionando en `http://localhost:8000` y tablas creadas en PostgreSQL.
